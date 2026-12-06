@@ -131,35 +131,23 @@ inline void rotmat2euler(const double R[3][3], double omega[3]) noexcept
         return;
     }
 
-    // θ ≈ π:  need stable extraction of axis from diagonal
-    // Find max diagonal element among R[0][0],R[1][1],R[2][2]
-    double diag0 = (R[0][0] + 1.0) * 0.5;  // = ux^2
-    double diag1 = (R[1][1] + 1.0) * 0.5;  // = uy^2
-    double diag2 = (R[2][2] + 1.0) * 0.5;  // = uz^2
-    if (diag0 >= diag1 && diag0 >= diag2) {
-        double ux = std::sqrt(diag0);
-        double uy = (R[0][1] + R[1][0]) * (0.5/ux);
-        double uz = (R[0][2] + R[2][0]) * (0.5/ux);
-        omega[0] = ux * theta;
-        omega[1] = uy * theta;
-        omega[2] = uz * theta;
-    }
-    else if (diag1 >= diag0 && diag1 >= diag2) {
-        double uy = std::sqrt(diag1);
-        double ux = (R[0][1] + R[1][0]) * (0.5/uy);
-        double uz = (R[1][2] + R[2][1]) * (0.5/uy);
-        omega[0] = ux * theta;
-        omega[1] = uy * theta;
-        omega[2] = uz * theta;
-    }
-    else {
-        double uz = std::sqrt(diag2);
-        double ux = (R[0][2] + R[2][0]) * (0.5/uz);
-        double uy = (R[1][2] + R[2][1]) * (0.5/uz);
-        omega[0] = ux * theta;
-        omega[1] = uy * theta;
-        omega[2] = uz * theta;
-    }
+    // theta ~ pi: R = c 1 + (1-c) u u^T + s hat(u)
+    //   u_k^2 = (R_kk - c)/(1 - c),   u_k u_j = (R_kj + R_jk) / (2 (1 - c))
+    const double omc = 1.0 - cos_t;                       // ~ 2
+    int k = 0;
+    if (R[1][1] > R[k][k]) k = 1;
+    if (R[2][2] > R[k][k]) k = 2;
+    double u[3];
+    u[k] = std::sqrt(std::max(0.0, (R[k][k] - cos_t) / omc));
+    const double f = 0.5 / (omc * u[k]);
+    for (int j = 0; j < 3; ++j)
+        if (j != k) u[j] = (R[k][j] + R[j][k]) * f;
+    // sign from vee(R - R^T) = 2 sin(theta) u, so that omega is continuous up to theta = pi
+    const double v[3] = { R[2][1] - R[1][2], R[0][2] - R[2][0], R[1][0] - R[0][1] };
+    if (u[0]*v[0] + u[1]*v[1] + u[2]*v[2] < 0.0) { u[0] = -u[0]; u[1] = -u[1]; u[2] = -u[2]; }
+    omega[0] = theta * u[0];
+    omega[1] = theta * u[1];
+    omega[2] = theta * u[2];
 }
 
 inline void triads2euler(const double Ti[3][3],
