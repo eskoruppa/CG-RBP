@@ -114,6 +114,14 @@ inline void rotmat2euler(const double R[3][3], double omega[3]) noexcept
     }
 
     double sin_t = std::sin(theta);
+    if (std::fabs(sin_t) <= 1e-6 && cos_t > 0.0) {
+        // small angle that missed the branch above (acos returns either 0 or
+        // θ ≥ 2.1e-8): first-order formula, relative error θ²/6 ≤ 1.7e-13
+        omega[0] = 0.5 * (R[2][1] - R[1][2]);
+        omega[1] = 0.5 * (R[0][2] - R[2][0]);
+        omega[2] = 0.5 * (R[1][0] - R[0][1]);
+        return;
+    }
     if (std::fabs(sin_t) > 1e-6) {
         // General case:  omega = (θ / (2 sinθ)) * vee(R - R^T)
         double coeff = 0.5 * theta / sin_t;
@@ -214,7 +222,8 @@ inline void leftJacobianInverseTransposed(const double Omega[3],
     const double x = Omega[0], y = Omega[1], z = Omega[2];
     const double theta2 = x*x + y*y + z*z;
 
-    // series expansion for small rotation angles
+    // series expansion for small rotation angles:
+    //   J_L^{-T}(Ω) = (1 - θ²/12) I + ½ [Ω]_× + ΩΩ^T/12 + O(θ⁴)
     if (theta2 < 1e-8)
     {
         double hatO[3][3];
@@ -228,8 +237,8 @@ inline void leftJacobianInverseTransposed(const double Omega[3],
 
         for (int i = 0; i < 3; ++i)
             for (int j = 0; j < 3; ++j)
-                JlInv[i][j] = (i == j ? 1.0 : 0.0)
-                            - 0.5 * hatO[i][j]
+                JlInv[i][j] = (i == j ? 1.0 - theta2 / 12.0 : 0.0)
+                            + 0.5 * hatO[i][j]
                             + (1.0 / 12.0) * outer[i][j];
         return;
     }
